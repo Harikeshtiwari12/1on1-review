@@ -108,6 +108,31 @@ textarea{resize:vertical;min-height:72px;line-height:1.6}
 .notes-lbl{font-size:10px;font-weight:700;color:#aaa;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:8px}
 @media(max-width:500px){.score-grid{grid-template-columns:1fr}.matrix-grid{grid-template-columns:1fr}.saved-item-top{flex-wrap:wrap}}
 
+/* ── Review history ── */
+.history-section{background:#f9f9f7;border:1px solid #e8e8e4;border-radius:12px;padding:14px 16px;margin-bottom:16px}
+.history-title{font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:0.08em;color:#1a1a1a;margin-bottom:10px;display:flex;align-items:center;gap:8px}
+.history-title .ht-count{font-weight:600;color:#888;text-transform:none;letter-spacing:0}
+.history-empty{font-size:12px;color:#bbb;text-align:center;padding:12px}
+.hist-card{background:#fff;border:1px solid #e8e8e4;border-radius:10px;padding:12px 14px;margin-bottom:8px;transition:all 0.15s}
+.hist-card:last-child{margin-bottom:0}
+.hist-card:hover{border-color:#ccc}
+.hist-top{display:flex;align-items:center;gap:10px;margin-bottom:6px;flex-wrap:wrap}
+.hist-period{font-size:11px;font-weight:700;color:#085041;background:#E1F5EE;border:1px solid #1D9E75;padding:2px 8px;border-radius:5px}
+.hist-scores{font-size:12px;font-weight:700;color:#555;display:flex;gap:12px}
+.hist-scores .hs-p{color:#378ADD}.hist-scores .hs-c{color:#7F77DD}
+.hist-badge{font-size:10px;font-weight:800;padding:2px 8px;border-radius:5px;text-transform:uppercase;letter-spacing:0.04em}
+.hist-traj{font-size:10px;font-weight:600;margin-left:4px}
+.hist-traj.up{color:#1D9E75}.hist-traj.down{color:#E24B4A}.hist-traj.same{color:#888}
+.hist-details{margin-top:6px}
+.hist-note{font-size:11px;color:#666;line-height:1.6;padding:6px 8px;background:#f7f7f5;border-radius:6px;margin-top:4px;border-left:3px solid #ddd;white-space:pre-wrap;word-break:break-word}
+.hist-note.hn-fb{border-left-color:#378ADD}.hist-note.hn-mgr{border-left-color:#aaa}.hist-note.hn-goals{border-left-color:#1D9E75}.hist-note.hn-actions{border-left-color:#EF9F27}
+.hist-note-label{font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#aaa;margin-bottom:2px}
+.hist-ratings{display:flex;gap:4px;margin-top:4px;flex-wrap:wrap}
+.hist-r{font-size:10px;font-weight:700;padding:2px 6px;border-radius:4px;background:#f0f0ee;color:#555}
+.hist-r.hr-high{background:#E1F5EE;color:#085041}.hist-r.hr-mid{background:#E6F1FB;color:#0C447C}.hist-r.hr-low{background:#FCEBEB;color:#791F1F}
+.hist-toggle{font-size:11px;font-weight:600;color:#378ADD;cursor:pointer;border:none;background:none;padding:4px 0;font-family:inherit}
+.hist-toggle:hover{text-decoration:underline}
+
 /* ── Growth features ── */
 .growth-section{background:#fff;border:1px solid #e0e0e0;border-radius:12px;padding:1rem 1.25rem;margin-top:12px}
 .growth-section .section-tag{margin-bottom:8px}
@@ -276,6 +301,9 @@ textarea{resize:vertical;min-height:72px;line-height:1.6}
         <span id="q-head"></span>
         <span id="editing-badge" class="editing-badge" style="display:none">Editing saved record</span>
       </div>
+
+      <!-- PREVIOUS REVIEWS HISTORY -->
+      <div id="review-history"></div>
 
       <div class="section-tag tag-perf">Performance · Role-based (3 questions)</div>
       <div id="q-perf-wrap"></div>
@@ -1083,6 +1111,7 @@ function selectEmp(i){
   renderEmpGrid();
   document.getElementById('q-head').textContent='Questions for '+m.name+' · '+m.role;
   document.getElementById('q-section').style.display='block';
+  renderPrevReviews(d.name,m.name);
   document.getElementById('review-notes').value=notes;
   document.getElementById('member-feedback').value=feedback;
   onNotesChange();
@@ -1176,6 +1205,51 @@ function updateScore(pulseSide){
     const card=document.querySelector('.score-card.'+(pulseSide==='perf'?'perf':'culture'));
     if(card){card.classList.add('pulsing');card.addEventListener('animationend',()=>card.classList.remove('pulsing'),{once:true});}
   }
+}
+
+// ── Review history (inline on rate page) ─────────────────────────────────
+function renderPrevReviews(deptName,empName){
+  const el=document.getElementById('review-history');
+  const pk=periodKey(selQuarter,selYear);
+  const history=saved
+    .filter(s=>s.dept===deptName&&s.name===empName&&s.period!==pk)
+    .sort((a,b)=>b.period.localeCompare(a.period));
+  if(!history.length){el.innerHTML='';return;}
+
+  function rClass(v){return v>=4?'hr-high':v>=3?'hr-mid':'hr-low';}
+  function ratingsHTML(s){
+    const p=s.perfRatings||[];const c=s.cultureRatings||[];
+    let html='<div class="hist-ratings">';
+    p.forEach((v,i)=>{if(v)html+=`<span class="hist-r ${rClass(v)}">P${i+1}: ${v}</span>`;});
+    c.forEach((v,i)=>{if(v)html+=`<span class="hist-r ${rClass(v)}">C${i+1}: ${v}</span>`;});
+    html+='</div>';
+    return html;
+  }
+
+  const cards=history.map((s,idx)=>{
+    const detailId='hist-detail-'+idx;
+    let details='';
+    if(s.feedback&&s.feedback.trim())details+=`<div class="hist-note-label">Team Member Feedback</div><div class="hist-note hn-fb">${escHtml(s.feedback)}</div>`;
+    if(s.notes&&s.notes.trim())details+=`<div class="hist-note-label">Manager Notes</div><div class="hist-note hn-mgr">${escHtml(s.notes)}</div>`;
+    if(s.goals&&s.goals.some(g=>g))details+=`<div class="hist-note-label">Goals Set</div><div class="hist-note hn-goals">${s.goals.filter(g=>g).map(g=>'• '+escHtml(g)).join('\n')}</div>`;
+    if(s.actionItems&&s.actionItems.some(a=>a))details+=`<div class="hist-note-label">Action Items</div><div class="hist-note hn-actions">${s.actionItems.filter(a=>a).map(a=>'• '+escHtml(a)).join('\n')}</div>`;
+
+    return`<div class="hist-card">
+      <div class="hist-top">
+        <span class="hist-period">${s.period}</span>
+        <div class="hist-scores"><span class="hs-p">Perf ${s.perfScore}</span><span class="hs-c">Cult ${s.cultScore}</span></div>
+        <span class="hist-badge ${s.outcomeCls}">${s.outcomeLabel}</span>
+        ${getTraj(s)}
+      </div>
+      ${ratingsHTML(s)}
+      ${details?`<button class="hist-toggle" onclick="document.getElementById('${detailId}').style.display=document.getElementById('${detailId}').style.display==='none'?'block':'none';this.textContent=document.getElementById('${detailId}').style.display==='none'?'Show details ▾':'Hide details ▴'">Show details ▾</button><div class="hist-details" id="${detailId}" style="display:none">${details}</div>`:''}
+    </div>`;
+  }).join('');
+
+  el.innerHTML=`<div class="history-section">
+    <div class="history-title">📋 Previous Reviews <span class="ht-count">(${history.length} record${history.length!==1?'s':''})</span></div>
+    ${cards}
+  </div>`;
 }
 
 // ── Self-assessment ──────────────────────────────────────────────────────
@@ -1334,6 +1408,7 @@ function resetForm(){
   ['goal-1','goal-2','goal-3','action-1','action-2','action-3'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
   document.getElementById('prev-goals-section').innerHTML='';
   document.getElementById('self-gap-summary').innerHTML='';
+  document.getElementById('review-history').innerHTML='';
   renderEmpGrid();
   checkDupWarn();
 }
